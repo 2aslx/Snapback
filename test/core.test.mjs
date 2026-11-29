@@ -106,6 +106,22 @@ test('rankStable: 없는 사진·중복 제거, 지어낸 단서 감점, 점수�
   assert.ok(out.find(x => x.id === 3).score <= 40);
 });
 
+test('rankStable: 핵심 대상이 없는 사진(subject:false)은 30점 이하 → 앱에서 "맞는 사진이 없어요"', () => {
+  const db = [
+    { id: 1, caption: '흐린 날 해변에 서 있는 사람', kw: ['해변', '바다'] },
+    { id: 2, caption: '하얀 말티즈 강아지', kw: ['강아지'] },
+  ];
+  const out = T.rankStable(db, [
+    { id: 1, subject: false, score: 75, matched: ['해변'] }, // "바닷가 강아지"인데 강아지가 없음 → 장소만 맞음
+    { id: 2, subject: true, score: 80, matched: ['강아지'] },
+  ], ['바닷가에서 뛰노는 강아지']);
+  assert.equal(out.find(x => x.id === 1).score, 30);
+  assert.equal(out.find(x => x.id === 2).score, 80, 'subject:true 는 그대로');
+  assert.deepEqual(out.map(x => x.id), [2, 1]);
+  // subject 를 안 준 응답(예전 형식)은 깎지 않음
+  assert.equal(T.rankStable(db, [{ id: 1, score: 75, matched: ['해변'] }], ['해변']).find(x => x.id === 1).score, 75);
+});
+
 test('rankStable: 사용자 답과 맞는 사진을 먼저, 모든 후보에 있는 답은 무시', () => {
   const db = [{ id: 1, caption: '카페', weather: '흐림' }, { id: 2, caption: '카페', weather: '비' }];
   const ranked = [{ id: 1, score: 95, matched: ['카페'] }, { id: 2, score: 60, matched: ['카페'] }];

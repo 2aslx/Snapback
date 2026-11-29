@@ -242,9 +242,26 @@ class _Screen13SearchState extends State<Screen13Search>
         text: '날짜나 장소가 기억나지 않아도 괜찮아요.\n떠오르는 장면을 그대로 적어 보세요.',
       );
     }
-    final valid = s.searchResults.where((x) => byId.containsKey(x.id)).toList()
-      ..sort((a, b) => b.score.compareTo(a.score));
-    if (valid.isEmpty) return const SnapNote('찾은 사진이 없어요');
+    // 일치도 60% 미만은 무시: 1순위도 60% 미만이면 맞는 사진이 없다고 안내
+    final valid =
+        s.searchResults
+            .where((x) => byId.containsKey(x.id))
+            .where((x) => x.score >= SnapbackState.kMinScore)
+            .toList()
+          ..sort((a, b) => b.score.compareTo(a.score));
+    if (valid.isEmpty) {
+      return Column(
+        children: [
+          SnapEmpty(
+            icon: 'sparkle',
+            text: s.searchHistory.length > 1
+                ? '남은 후보 중에 질문에 맞는 사진이 없어요.\n방금 답을 되돌리거나, 기억나는 장면을 다시 적어 새로 검색해 보세요.'
+                : '질문에 맞는 사진이 없어요.\n장소·사람·분위기처럼 기억나는 장면을 조금 다르게 적어 보세요.',
+          ),
+          if (s.canUndoSearch) undoButton(big: true),
+        ],
+      );
+    }
     String clues(SearchRankedItem x) =>
         '${x.matched.isNotEmpty ? '✓ ${x.matched.join(' ✓ ')}' : ''}'
         '${x.missing.isNotEmpty ? ' · ? ${x.missing.join(', ')}' : ''}';
@@ -256,10 +273,7 @@ class _Screen13SearchState extends State<Screen13Search>
     final pinned = top.id != valid.first.id;
     final topPhoto = byId[top.id]!;
     // 다른 후보: 일치도 60% 이상인 연관 사진을 모두 일치도 순으로 (지금 크게 보고 있는 사진은 제외)
-    final rest = valid
-        .where((x) => x.id != top.id)
-        .where((x) => x.score >= SnapbackState.kMinScore)
-        .toList();
+    final rest = valid.where((x) => x.id != top.id).toList();
     // 답변 기록 (Q: … / A: …) — 지금까지 더한 기억 단서
     final answers = s.searchHistory
         .skip(1)

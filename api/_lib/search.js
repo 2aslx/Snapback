@@ -10,9 +10,12 @@ const searchPrompt = (db, hist, extra = '') =>
   '\n규칙: 대화에 이미 나온 질문과 같거나 비슷한 주제(건너뛴 질문 포함)는 절대 다시 묻지 마라. 더 이상 가를 새 질문이 없거나 후보가 뚜렷하면 question을 null로 반환하라.' +
   (extra ? '\n' + extra : '') +
   '\n대화의 "Q: … / A: …" 에서 A 는 사용자가 확인해 준 사실이다. 답과 맞는 사진은 점수를 크게 올리고, 답과 어긋나는 사진(예: 답이 "비"인데 weather 가 흐림·맑음)은 크게 낮춰라. 답이 "모르겠어요"·건너뛰기면 무시하라.' +
+  '\nsubject 는 기억 문장의 핵심 대상(무엇을 찾는지 나타내는 낱말 — 예: 강아지, 케이크, 바다, 영수증)이 그 사진 정보에 같은 뜻이나 하위 개념(예: 강아지 ↔ 개·말티즈, 디저트 ↔ 마카롱)으로라도 있으면 true, 없으면 false 다. ' +
+  '기억 문장이 "~곳"·"~데"처럼 장소를 찾는 말이면 그 장소 유형이 핵심 대상이다(예: 아이들이 놀던 곳 → 놀이터, 밥 먹은 곳 → 식당). 장소·날씨·시간대 같은 곁 조건만 맞고 핵심 대상이 없으면 false 다. 핵심 대상이 맞는 사진이 없으면 억지로 고르지 말고 ranked 를 빈 배열로 둬라.' +
+  '\nmatched 에는 기억 문장·답과 같은 뜻이거나 그 하위 개념인 단서만 넣어라. 기억에 나오지 않은 사진 특징(기억에 없는 해변·하늘·사람 등)은 matched 에 넣지 마라.' +
   '\nranked 에는 기억과 관련 있는 사진(점수 40 이상)만 점수 높은 순으로 최대 30개 넣어라. 응답을 짧게: matched·missing 은 각각 최대 3개의 짧은 낱말.' +
   '\nmatched 에는 기억과 맞은 단서를 그 사진 정보에서 **글자 그대로** 복사한 낱말로 적어라(사진 정보에 없는 말은 쓰지 마라).' +
-  '\nJSON만 출력: {"ranked":[{"id":숫자,"score":0-100,"matched":["맞은 단서"],"missing":["확인 안 된 단서"]}],"question":{"text":"아직 묻지 않은, 후보를 가장 잘 가르는 질문 하나","options":["선택지 2~3개"]} 또는 null}';
+  '\nJSON만 출력: {"ranked":[{"id":숫자,"subject":true 또는 false,"score":0-100,"matched":["맞은 단서"],"missing":["확인 안 된 단서"]}],"question":{"text":"아직 묻지 않은, 후보를 가장 잘 가르는 질문 하나","options":["선택지 2~3개"]} 또는 null}';
 
 const askedQuestions = hist => hist.map(h => String(h).match(/^Q:\s*(.+?)\s*\/\s*A:/)?.[1]).filter(Boolean);
 const isDupQ = (q, asked) => {
@@ -25,6 +28,7 @@ const WANT_Q = '사용자가 추가 질문을 요청했다. 현재 상위 후보
 
 // 검색 순위를 서버가 일정하게 정한다: AI 점수를 5점 단위로 묶고 → 실제 사진 정보에 있는 단서가 많은 순 → 사진 id 순.
 // AI 가 댄 단서 중 그 사진 정보에 없는 것(지어낸 근거)은 하나당 10점 감점, 하나도 없으면 40점 이하로 내린다.
+// AI 가 기억의 핵심 대상이 사진에 없다고 답한 사진(subject:false)은 30점 이하로 내린다.
 // 사용자가 질문에 답한 낱말이 사진 정보에 있는 사진을 먼저 세운다 (AI 가 답을 놓쳐도 답과 맞는 사진이 위로).
 const SEARCH_TOP = 30;  // 앱에 보내는 순위 (앱이 일치도 60~85% 후보를 모두 보여 줌)
 const SEARCH_POOL = 30; // 답한 뒤 다시 찾을 후보 범위 (pool)
@@ -54,6 +58,7 @@ function rankStable(db, ranked, hist = []) {
       let score = Math.max(0, Math.min(100, Math.round(Number(r.score) || 0)));
       score = Math.max(0, score - 10 * (matched.length - real.length)); // 사진 정보에 없는 단서마다 10점 감점
       if (!real.length && score > 40) score = 40;
+      if (r.subject === false && score > 30) score = 30; // 핵심 대상이 없는 사진(장소·날씨만 맞음)은 결과에서 빠지게
       const hits = answers.filter(w => text.includes(w)).length; // 사용자의 답과 맞는 개수
       return { id, score, matched, missing: (Array.isArray(r.missing) ? r.missing : []).map(String).slice(0, 6), _real: real.length, _hits: hits, _recall: recallTier(byId.get(id)) };
     })

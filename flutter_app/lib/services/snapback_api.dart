@@ -90,6 +90,10 @@ const String kDefaultApiUrl = kIsWeb
         defaultValue: 'https://snapback-virid.vercel.app',
       );
 
+/// 서버 검색 규칙 버전: 바뀌면 기기에 저장해 둔 예전 검색 결과를 쓰지 않고 다시 검색한다.
+/// 2 = 핵심 대상이 없는 사진(장소·날씨만 맞음)은 결과에서 뺌
+const kSearchRulesVersion = 2;
+
 class SnapbackApi {
   SnapbackApi({String? baseUrl}) : baseUrl = baseUrl ?? kDefaultApiUrl;
 
@@ -216,7 +220,7 @@ class SnapbackApi {
     bool wantQuestion = false,
     Map<int, String> addr = const {},
   }) {
-    final text = jsonEncode([hist, wantQuestion, aiDb(db, addr)]);
+    final text = jsonEncode([kSearchRulesVersion, hist, wantQuestion, aiDb(db, addr)]);
     // FNV-1a 32bit (실행·플랫폼이 달라도 같은 값)
     var h = 0x811c9dc5;
     for (final c in utf8.encode(text)) {

@@ -270,20 +270,21 @@ class _SnapbackShell extends StatelessWidget {
                           : const SizedBox.shrink(key: ValueKey('none')),
                     ),
                   ),
-                  // 검색·앨범·기록 초안 등을 기다리는 동안 맨 아래 얇은 진행 바 (하염없이 기다리지 않게)
+                  // 검색·앨범·기록 초안 등을 기다리는 동안 화면 맨 위(상태 표시줄 바로 아래) 진행 바
+                  // (맨 아래는 홈 인디케이터·탭바에 가려 잘 안 보여서 위로)
                   Positioned(
                     left: 0,
                     right: 0,
-                    bottom: 0,
+                    top: MediaQuery.of(context).padding.top,
                     child: IgnorePointer(
                       child: AnimatedOpacity(
                         opacity: state.isLoading ? 1 : 0,
                         duration: const Duration(milliseconds: 200),
                         child: SizedBox(
-                          height: 3,
+                          height: 4,
                           child: state.isLoading
                               ? LinearProgressIndicator(
-                                  minHeight: 3,
+                                  minHeight: 4,
                                   color: c.pri,
                                   backgroundColor: c.soft,
                                 )
