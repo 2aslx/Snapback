@@ -245,7 +245,8 @@ class SnapbackState extends ChangeNotifier {
   List<SearchRankedItem> searchResults = [];
 
   /// 검색 일치도 기준 (점수는 화면에 보여 주지 않고 이 기준에만 쓴다)
-  /// 1순위 아래 '다른 후보'에 [kMinScore] 이상인 연관 사진을 모두 보여 준다.
+  /// 검색 결과는 [kMinScore] 이상만 쓴다: 1순위도 미만이면 '맞는 사진이 없어요',
+  /// 1순위 아래 '다른 후보'에는 [kMinScore] 이상인 연관 사진을 모두 보여 준다.
   static const kMinScore = 60;
   SearchQuestion? activeQuestion;
   bool searchCompleted = false;

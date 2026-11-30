@@ -58,6 +58,19 @@ void main() {
       expect(shown.any((t) => t.contains('%') || t.contains('일치')), false);
     });
 
+    testWidgets('1순위도 60% 미만이면 사진을 보여 주지 않고 "맞는 사진이 없어요"', (tester) async {
+      final s = await startApp(tester, {'snapback_db': jsonEncode(photos(3))});
+      s.searchHistory..clear()..add('바닷가 노을');
+      s.searchResults = [r(12, 58), r(13, 40)];
+      s.go(13);
+      await tester.pump(const Duration(milliseconds: 800));
+      final texts = tester.widgetList<Text>(find.byType(Text)).map((w) => (w.data ?? w.textSpan?.toPlainText() ?? '').replaceAll('⁠', ''));
+      expect(texts.any((x) => x.startsWith('질문에 맞는 사진이 없어요')), true);
+      expect(txt('카페12 · 2026-01-01'), findsNothing);
+      expect(txt('맞아요'), findsNothing);
+      expect(gridIds(tester), isEmpty);
+    });
+
     testWidgets('후보를 크게 본 뒤 뒤로가기는 바로 전 사진 → 1순위 → 홈 순서', (tester) async {
       final s = await startApp(tester, {'snapback_db': jsonEncode(photos(4))});
       s.searchHistory..clear()..add('카페');
@@ -192,13 +205,15 @@ void main() {
     expect(wide.length, s.visiblePhotos.length, reason: '제외 조건이면 넉넉히 (121장 < 300장)');
   });
 
-  testWidgets('로딩 바: 검색 등을 기다리는 동안만 맨 아래 얇게', (tester) async {
+  testWidgets('로딩 바: 검색 등을 기다리는 동안만 화면 맨 위에', (tester) async {
     final s = await startApp(tester, {'snapback_db': jsonEncode(photos(1))});
     expect(find.byType(LinearProgressIndicator), findsNothing);
     s.searchBusy = true;
     s.touch();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    final screenH = tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    expect(tester.getTopLeft(find.byType(LinearProgressIndicator)).dy, lessThan(screenH / 4), reason: '맨 아래가 아니라 위쪽');
     s.searchBusy = false;
     s.touch();
     await tester.pump(const Duration(milliseconds: 300));
