@@ -36,6 +36,11 @@ class PhotoItem {
     this.recallKeywords = const [],
     this.recallPending = const [],
     this.recallPhrase = '',
+    this.topics = const [],
+    this.subjects = const [],
+    this.objects = const [],
+    this.visual = const [],
+    this.style = const [],
   });
 
   final int id;
@@ -118,6 +123,22 @@ class PhotoItem {
   /// 마지막으로 이 사진을 찾을 때 쓴 기억 문장 (같은 문장으로 다시 찾으면 바로 1순위)
   final String recallPhrase;
 
+  // ── 분석 v3: AI 내부 검색용 분류 (사용자용 앨범 카테고리와 별개) ──
+  /// 핵심 주제 1~3개 — 이 이미지가 '무엇에 관한' 이미지인지 (여러 주제면 여러 개)
+  final List<String> topics;
+
+  /// 핵심 피사체 1~3개
+  final List<String> subjects;
+
+  /// 부수적인 객체 (배경·가장자리)
+  final List<String> objects;
+
+  /// 시각적 특징 (색·소재·패턴·질감)
+  final List<String> visual;
+
+  /// 스타일·분위기
+  final List<String> style;
+
   /// '맞아요'로 찾은 키워드 반영: 대기에 있던 낱말이 다시 나오면 확정, 처음 나온 낱말은 대기.
   /// 같은 문장으로 다시 찾은 경우는 '다른 검색'이 아니므로 확정하지 않는다.
   PhotoItem withRecall(List<String> keywords, String phrase) {
@@ -192,6 +213,11 @@ class PhotoItem {
         if (recallKeywords.isNotEmpty) 'rk': recallKeywords,
         if (includeThumb && recallPending.isNotEmpty) 'rp': recallPending,
         if (recallPhrase.isNotEmpty) 'rq': recallPhrase,
+        if (topics.isNotEmpty) 'topics': topics,
+        if (subjects.isNotEmpty) 'subj': subjects,
+        if (objects.isNotEmpty) 'obj': objects,
+        if (visual.isNotEmpty) 'vis': visual,
+        if (style.isNotEmpty) 'style': style,
       };
 
   /// AI 분석 결과(서버 /api/analyze 응답)로 설명만 바꾼 사진. id·날짜·위치·원본 연결은 그대로.
@@ -236,6 +262,11 @@ class PhotoItem {
       recallKeywords: recallKeywords,
       recallPending: recallPending,
       recallPhrase: recallPhrase,
+      topics: _strList(ai['topics']),
+      subjects: _strList(ai['subjects']),
+      objects: _strList(ai['objects']),
+      visual: _strList(ai['visual']),
+      style: _strList(ai['style']),
     );
   }
 
@@ -287,6 +318,11 @@ class PhotoItem {
       recallKeywords: _strList(j['rk']),
       recallPending: _strList(j['rp']),
       recallPhrase: (j['rq'] ?? '').toString(),
+      topics: _strList(j['topics']),
+      subjects: _strList(j['subj']),
+      objects: _strList(j['obj']),
+      visual: _strList(j['vis']),
+      style: _strList(j['style']),
     );
   }
 }

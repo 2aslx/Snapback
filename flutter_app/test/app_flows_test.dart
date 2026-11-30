@@ -4,6 +4,8 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snapback_app/main.dart';
@@ -26,6 +28,13 @@ List<Map<String, Object>> photos(int n) => [
 /// 글자 찾기 (한글 단어 단위 줄바꿈 문자 U+2060 은 무시)
 Finder txt(String t) => find.byWidgetPredicate(
   (w) => w is Text && (w.data ?? '').replaceAll('⁠', '') == t,
+);
+
+/// 글자 일부 찾기 (U+2060 무시, RichText 포함)
+Finder txtHas(String part) => find.byWidgetPredicate(
+  (w) =>
+      (w is Text && (w.data ?? w.textSpan?.toPlainText() ?? '').replaceAll('⁠', '').contains(part)) ||
+      (w is RichText && w.text.toPlainText().replaceAll('⁠', '').contains(part)),
 );
 
 Future<SnapbackState> startApp(WidgetTester tester, Map<String, Object> prefs) async {
@@ -366,6 +375,70 @@ void main() {
     expect(txt('2026년 3월'), findsNothing);
     expect(s.photoSort, 'added');
     expect((await SharedPreferences.getInstance()).getString('snapback_photo_sort'), 'added');
+  });
+
+  testWidgets('AI 앨범: 조건에 맞는 사진은 기본 선택, 불확실한 사진은 "이 사진들도 포함할까요?" — 선택 수가 버튼·저장에 그대로', (tester) async {
+    final s = await startApp(tester, {'snapback_db': jsonEncode(photos(5))});
+    s.serverConnected = true;
+    Map<String, dynamic>? sent;
+    await http.runWithClient(() async {
+      final job = s.composeAlbum('우드톤 인테리어');
+      await tester.pump(const Duration(milliseconds: 100));
+      await job;
+    }, () => MockClient((req) async {
+      sent = jsonDecode(req.body) as Map<String, dynamic>;
+      return http.Response(
+        jsonEncode({
+          'title': '우드톤 인테리어', 'ids': [12, 13], 'review': [14, 99], // 99 = 기기에 없는 사진
+          'category': 'inspiration', 'category_sure': false, 'reason': '', 'plan': {'v': 2},
+        }),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+    }));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(sent!['request'], '우드톤 인테리어');
+    expect(s.screen, 17);
+    expect(s.albumDraft!.photoIds, [12, 13, 14], reason: '없는 사진은 빼고, 개수를 채우려고 더하지 않음');
+    expect(s.albumDraft!.reviewIds, [14]);
+    expect(s.albumDraftSelected, {14}, reason: '검토 후보는 기본 선택 안 함');
+    expect(txt('이 사진들도 포함할까요? 1장'), findsOneWidget);
+    expect(txt('조건에 맞는 사진 2장'), findsOneWidget);
+    expect(txtHas('목적에 따라 다를 수 있어요'), findsWidgets, reason: '카테고리 추천이 확실하지 않으면 바꿔 보라고 안내');
+    expect(txtHas('앨범 만들기 (2장)'), findsWidgets);
+    // 검토 후보를 넣고, 맞는 사진 하나는 뺀다 → 버튼·저장 결과에 그대로
+    s.toggleDraftPhoto(14);
+    s.toggleDraftPhoto(12);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(txtHas('앨범 만들기 (2장)'), findsWidgets);
+    s.confirmAlbumDraft('우드톤 인테리어');
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(s.albums.first.photoIds, [13, 14]);
+    expect(s.albums.first.category, 'inspiration');
+    await tester.pump(const Duration(seconds: 9)); // 주소를 기다리던 타이머(최대 8초) 정리
+  });
+
+  testWidgets('AI 앨범: 확실한 사진 없이 후보만 있으면 아무것도 선택하지 않은 채 후보만, 둘 다 없으면 "찾지 못했어요"', (tester) async {
+    final s = await startApp(tester, {'snapback_db': jsonEncode(photos(3))});
+    s.serverConnected = true;
+    Future<void> compose(String q, Map<String, Object?> body) => http.runWithClient(() async {
+      final job = s.composeAlbum(q);
+      await tester.pump(const Duration(milliseconds: 100));
+      await job;
+    }, () => MockClient((req) async => http.Response(jsonEncode(body), 200, headers: {'content-type': 'application/json; charset=utf-8'})));
+    await compose('스키 타는 사진', {'title': '스키', 'ids': [], 'review': [13], 'reason': ''});
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(s.screen, 17);
+    expect(s.albumDraftSelected, {13});
+    expect(txtHas('조건에 확실히 맞는 사진은 없어요'), findsWidgets);
+    expect(txt('앨범에 넣을 사진을 골라 주세요'), findsOneWidget);
+    s.go(11);
+    await tester.pump(const Duration(milliseconds: 600));
+    await compose('고양이 사진', {'title': '고양이', 'ids': [], 'review': [], 'reason': '조건에 맞는 사진을 찾지 못했어요.'});
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(s.screen, 11);
+    expect(s.albumError, contains('찾지 못했어요'));
+    await tester.pump(const Duration(seconds: 9)); // 주소를 기다리던 타이머(최대 8초) 정리
   });
 
   testWidgets('앨범 잠금: 목록에서 가리고, 비밀번호가 맞아야 열림, 다시 들어오면 잠김', (tester) async {

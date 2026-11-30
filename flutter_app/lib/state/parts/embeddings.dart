@@ -9,6 +9,7 @@ extension SnapbackEmbeddings on SnapbackState {
     List<PhotoItem> photos,
     String query, {
     bool wide = false,
+    int? limit,
   }) async {
     if (photos.length <= kHybridThreshold) return photos;
     await EmbeddingStore.load();
@@ -31,7 +32,7 @@ extension SnapbackEmbeddings on SnapbackState {
       queryVec: qv,
       vectorOf: EmbeddingStore.get,
       addr: addressById,
-      limit: wide ? kHybridLimitWide : kHybridLimit,
+      limit: limit ?? (wide ? kHybridLimitWide : kHybridLimit),
     ).toSet();
     return [
       for (final d in photos)

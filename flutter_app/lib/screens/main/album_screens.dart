@@ -295,6 +295,67 @@ class _Screen17AlbumPreviewState extends State<Screen17AlbumPreview> {
     super.dispose();
   }
 
+  /// 미리보기 사진 3열: 누르면 선택/해제 (선택됨 = 앨범에 들어감)
+  Widget _draftGrid(
+    SnapbackState s,
+    SnapbackColors c,
+    List<PhotoItem> photos,
+    Set<int> sel,
+  ) => GridView.builder(
+    shrinkWrap: true,
+    padding: EdgeInsets.zero,
+    physics: const NeverScrollableScrollPhysics(),
+    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: 3,
+      mainAxisSpacing: 4,
+      crossAxisSpacing: 4,
+    ),
+    itemCount: photos.length,
+    itemBuilder: (_, i) {
+      final d = photos[i];
+      final on = !sel.contains(d.id);
+      return GestureDetector(
+        onTap: () => s.toggleDraftPhoto(d.id),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // 선택 해제된 사진은 흐리게
+            Opacity(opacity: on ? 1 : 0.4, child: PhotoTile(item: d)),
+            if (on)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(color: c.pri, width: 3),
+                ),
+              ),
+            Positioned(
+              top: 4,
+              right: 5,
+              child: Container(
+                width: 20,
+                height: 20,
+                decoration: BoxDecoration(
+                  color: on ? c.pri : const Color(0x99FFFFFF),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 1.5),
+                ),
+                alignment: Alignment.center,
+                child: on
+                    ? const SnapIcon(
+                        'check',
+                        size: 12,
+                        color: Colors.white,
+                        strokeWidth: 2.6,
+                      )
+                    : null,
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
     final s = widget.state;
@@ -317,6 +378,11 @@ class _Screen17AlbumPreviewState extends State<Screen17AlbumPreview> {
         if (byId[id] != null) byId[id]!,
     ];
     final sel = s.albumDraftSelected;
+    final reviewSet = draft.reviewIds.toSet();
+    final matched = [for (final d in photos) if (!reviewSet.contains(d.id)) d];
+    final review = [for (final d in photos) if (reviewSet.contains(d.id)) d];
+    // 실제로 앨범에 들어갈 장수 (버튼·저장 결과와 같은 값)
+    final chosen = photos.where((d) => !sel.contains(d.id)).length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -343,10 +409,12 @@ class _Screen17AlbumPreviewState extends State<Screen17AlbumPreview> {
         ),
         if (_aiCategory != null)
           SnapNote(
-            "AI 추천: '${s.categoryById(_aiCategory)?.label ?? ''}' · 눌러서 바꿀 수 있어요",
+            draft.categorySure
+                ? "AI 추천: '${s.categoryById(_aiCategory)?.label ?? ''}' · 눌러서 바꿀 수 있어요"
+                : "AI 추천: '${s.categoryById(_aiCategory)?.label ?? ''}' · 목적에 따라 다를 수 있어요. 맞는 카테고리를 골라 주세요",
             top: 8,
           ),
-        // 기본은 모두 선택. 빼고 싶은 사진을 눌러 선택 해제
+        // 조건에 맞는 사진은 기본 선택, 관련성이 불확실한 사진은 '이 사진들도 포함할까요?' 에 따로(기본 선택 안 함)
         Padding(
           padding: const EdgeInsets.only(top: 14, bottom: 10),
           child: Row(
@@ -356,7 +424,7 @@ class _Screen17AlbumPreviewState extends State<Screen17AlbumPreview> {
                 child: SnapSub(
                   sel.isEmpty
                       ? '앨범에 넣을 사진 ${photos.length}장이 모두 선택돼 있어요. 빼고 싶은 사진을 눌러 선택을 해제하세요.'
-                      : '${photos.length}장 중 ${photos.length - sel.length}장 선택됨',
+                      : '${photos.length}장 중 $chosen장 선택됨',
                 ),
               ),
               const SizedBox(width: 10),
@@ -384,70 +452,21 @@ class _Screen17AlbumPreviewState extends State<Screen17AlbumPreview> {
             ],
           ),
         ),
-        GridView.builder(
-          shrinkWrap: true,
-          padding: EdgeInsets.zero,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3,
-            mainAxisSpacing: 4,
-            crossAxisSpacing: 4,
-          ),
-          itemCount: photos.length,
-          itemBuilder: (_, i) {
-            final d = photos[i];
-            final on = !sel.contains(d.id); // 선택됨 = 앨범에 들어감
-            return GestureDetector(
-              onTap: () => s.toggleDraftPhoto(d.id),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  // 선택 해제된 사진은 흐리게
-                  Opacity(
-                    opacity: on ? 1 : 0.4,
-                    child: PhotoTile(item: d),
-                  ),
-                  if (on)
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(11),
-                        border: Border.all(color: c.pri, width: 3),
-                      ),
-                    ),
-                  Positioned(
-                    top: 4,
-                    right: 5,
-                    child: Container(
-                      width: 20,
-                      height: 20,
-                      decoration: BoxDecoration(
-                        color: on ? c.pri : const Color(0x99FFFFFF),
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 1.5),
-                      ),
-                      alignment: Alignment.center,
-                      child: on
-                          ? const SnapIcon(
-                              'check',
-                              size: 12,
-                              color: Colors.white,
-                              strokeWidth: 2.6,
-                            )
-                          : null,
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
+        if (review.isNotEmpty)
+          SnapH3('조건에 맞는 사진 ${matched.length}장', small: true),
+        if (matched.isNotEmpty)
+          _draftGrid(s, c, matched, sel)
+        else if (review.isNotEmpty)
+          const SnapNote('조건에 확실히 맞는 사진은 없어요. 아래 후보 중에서 넣을 사진을 골라 주세요'),
+        if (review.isNotEmpty) ...[
+          SnapH3('이 사진들도 포함할까요? ${review.length}장', small: true),
+          const SnapSub('관련이 있을 수도 있는 사진이에요. 넣고 싶은 사진을 눌러 선택하세요.'),
+          const SizedBox(height: 8),
+          _draftGrid(s, c, review, sel),
+        ],
         SnapButton(
-          label: photos.length - sel.length <= 0
-              ? '앨범에 넣을 사진을 골라 주세요'
-              : '앨범 만들기 (${photos.length - sel.length}장)',
-          onTap: photos.length - sel.length <= 0
-              ? null
-              : () => s.confirmAlbumDraft(_title.text),
+          label: chosen <= 0 ? '앨범에 넣을 사진을 골라 주세요' : '앨범 만들기 ($chosen장)',
+          onTap: chosen <= 0 ? null : () => s.confirmAlbumDraft(_title.text),
         ),
         const SnapNote('만들기 전까지는 저장되지 않아요'),
       ],

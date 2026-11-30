@@ -19,6 +19,9 @@ const kHybridRecentExtra = 10;
 /// 제외 조건("~빼고")이 있는 앨범 요청은 넉넉히 (실제 제외 판정은 서버·LLM 이 한다)
 const kHybridLimitWide = 300;
 
+/// 자연어 앨범: 관련 사진이 많을 수 있어 넉넉히 보낸다 (서버 ALBUM_AI_MAX 와 같음 — 그 안에서 AI 가 하나씩 판정)
+const kHybridLimitAlbum = 600;
+
 const kEmbeddingDim = 256;
 
 /// 코사인 유사도 (-1~1). 길이가 다르거나 0 벡터면 0.
@@ -48,6 +51,8 @@ Float32List? toVector(Object? v) {
 
 /// 사진 1장을 임베딩할 검색용 텍스트 (분석 텍스트 + 시·구·동 주소 + 확정된 찾은 기억 키워드)
 String embedTextFor(PhotoItem d, {String? addr}) => [
+  ...d.topics,
+  ...d.subjects,
   d.caption,
   d.mainTopic,
   d.contentSummary,
@@ -58,6 +63,8 @@ String embedTextFor(PhotoItem d, {String? addr}) => [
   d.time,
   ...d.searchKeywords,
   ...d.semanticCategory,
+  ...d.visual,
+  ...d.style,
   structuredSearchText(d.structuredData),
   ?addr,
   ...d.recallKeywords,
@@ -86,6 +93,11 @@ List<String> queryWords(String q) {
 }
 
 String _searchText(PhotoItem d, String? addr) => [
+  ...d.topics,
+  ...d.subjects,
+  ...d.objects,
+  ...d.visual,
+  ...d.style,
   d.caption,
   d.mainTopic,
   d.contentSummary,
