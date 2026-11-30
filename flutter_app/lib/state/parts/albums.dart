@@ -29,13 +29,14 @@ extension SnapbackAlbums on SnapbackState {
       // 위치로 찾을 수 있게 주소를 잠깐(최대 8초) 더 받아 두고 보낸다
       await prefetchAddresses(wait: const Duration(seconds: 8));
       final planKey = q.replaceAll(RegExp(r'\s+'), ' ');
-      // 사진이 많으면 하이브리드 1차 선별 (제외 조건이 있으면 넉넉히 — 실제 제외는 서버·AI 가 판정)
+      // 사진이 많으면 하이브리드 1차 선별. 앨범은 관련 사진이 많을 수 있어 넉넉히(최대 kHybridLimitAlbum 장) 보내고,
+      // 실제 포함 여부는 서버가 핵심 주제·세부 조건·제외 조건으로 판정한다
       final candidates = await narrowForAi(
         visiblePhotos,
         q,
-        wide: hasExcludeCondition(q),
+        limit: kHybridLimitAlbum,
       );
-      final (title, ids, category, reason, plan) = await api.composeAlbum(
+      final res = await api.composeAlbum(
         candidates,
         q,
         addr: addressById,
@@ -49,9 +50,13 @@ extension SnapbackAlbums on SnapbackState {
             },
         ],
       );
-      if (plan != null) _rememberAlbumPlan(planKey, plan);
+      if (res.plan case final plan?) _rememberAlbumPlan(planKey, plan);
       final byId = {for (final d in db) d.id: d};
-      final valid = ids.where(byId.containsKey).toList();
+      // 조건에 맞는 사진(기본 선택) + 관련성이 불확실한 사진(검토 후보, 기본 선택 안 함). 개수를 채우려고 더하지 않는다.
+      final sure = res.ids.where(byId.containsKey).toList();
+      final review = res.review.where((id) => byId.containsKey(id) && !sure.contains(id)).toList();
+      final valid = [...sure, ...review];
+      final reason = res.reason;
       if (valid.isEmpty) {
         final noLocation = visiblePhotos.every((d) => d.gps == null);
         albumError = [
@@ -61,12 +66,17 @@ extension SnapbackAlbums on SnapbackState {
         ].join(' ');
       } else {
         albumDraft = AlbumSuggestion(
-          title: title.isEmpty ? q : title,
+          title: res.title.isEmpty ? q : res.title,
           emoji: byId[valid.first]!.emoji,
           photoIds: valid,
-          category: categoryById(category)?.id,
+          reviewIds: review,
+          category: categoryById(res.category)?.id,
+          categorySure: res.categorySure,
         );
-        albumDraftSelected.clear();
+        // albumDraftSelected = 앨범에서 뺄 사진 → 검토 후보는 처음엔 빠진 상태
+        albumDraftSelected
+          ..clear()
+          ..addAll(review);
         albumDraftReturn = 11;
         screen = 17;
         seamlessSwitch = false;
@@ -182,7 +192,9 @@ extension SnapbackAlbums on SnapbackState {
       photoIds: d.photoIds
           .where((id) => !albumDraftSelected.contains(id))
           .toList(),
+      reviewIds: d.reviewIds.where((id) => !albumDraftSelected.contains(id)).toList(),
       category: d.category,
+      categorySure: d.categorySure,
     );
     albumDraftSelected.clear();
     touch();
@@ -322,7 +334,9 @@ extension SnapbackAlbums on SnapbackState {
       title: d.title,
       emoji: d.emoji,
       photoIds: d.photoIds,
+      reviewIds: d.reviewIds,
       category: category,
+      categorySure: true, // 사용자가 직접 고름
     );
     touch();
   }

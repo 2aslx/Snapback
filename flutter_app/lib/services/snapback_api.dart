@@ -231,7 +231,18 @@ class SnapbackApi {
 
   /// AI 대화형 앨범: 자연어 요청 → (이름, 사진 id 목록, 추천 카테고리 id 또는 null, 못 찾은 이유, 해석한 조건)
   /// [plan] 같은 요청으로 전에 받은 조건. 보내면 서버가 다시 해석하지 않아 매번 같은 결과가 나온다.
-  Future<(String, List<int>, String?, String, Map<String, dynamic>?)>
+  /// 응답: [ids] 조건에 맞는 사진(기본 선택) · [review] 관련성이 불확실한 검토 후보 · 추천 카테고리와 확실한지.
+  Future<
+    ({
+      String title,
+      List<int> ids,
+      List<int> review,
+      String? category,
+      bool categorySure,
+      String reason,
+      Map<String, dynamic>? plan,
+    })
+  >
   composeAlbum(
     List<PhotoItem> db,
     String request, {
@@ -245,17 +256,17 @@ class SnapbackApi {
       if (categories.isNotEmpty) 'categories': categories,
       'plan': ?plan,
     });
-    final ids = (data['ids'] as List? ?? const [])
-        .whereType<num>()
-        .map((e) => e.toInt())
-        .toList();
+    List<int> idList(Object? v) =>
+        (v as List? ?? const []).whereType<num>().map((e) => e.toInt()).toList();
     final cat = data['category'];
     return (
-      (data['title'] ?? '').toString(),
-      ids,
-      cat is String && cat.isNotEmpty ? cat : null,
-      (data['reason'] ?? '').toString(),
-      data['plan'] is Map<String, dynamic>
+      title: (data['title'] ?? '').toString(),
+      ids: idList(data['ids']),
+      review: idList(data['review']),
+      category: cat is String && cat.isNotEmpty ? cat : null,
+      categorySure: data['category_sure'] != false,
+      reason: (data['reason'] ?? '').toString(),
+      plan: data['plan'] is Map<String, dynamic>
           ? data['plan'] as Map<String, dynamic>
           : null,
     );

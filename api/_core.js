@@ -8,7 +8,7 @@ import { capJson, scrubPII, piiValues, scrubData } from './_lib/pii.js';
 import { normalizeAnalysis, analyze, analysisEmbedText, embed } from './_lib/analyze.js';
 import { slimPhoto, MAX_DB, AI_DB, lexWords, narrowDb } from './_lib/photos.js';
 import { askedQuestions, isDupQ, answerWords, rankStable, search } from './_lib/search.js';
-import { cleanCats, grounded, PICK_BATCH, photoPrint, album, suggest } from './_lib/album.js';
+import { cleanCats, grounded, PICK_BATCH, ALBUM_AI_MAX, PLAN_VERSION, classify, photoPrint, album, suggest } from './_lib/album.js';
 import { place } from './_lib/place.js';
 import { record } from './_lib/record.js';
 import { conflictsWithPhoto, recall } from './_lib/recall.js';
@@ -72,7 +72,7 @@ export async function handleApi(req, res, route) {
 export const __test = {
   scrubPII, scrubData, piiValues, normalizeAnalysis, capJson, slimPhoto,
   rankStable, answerWords, isDupQ, askedQuestions, cleanCats,
-  grounded, photoPrint, conflictsWithPhoto,
+  grounded, photoPrint, conflictsWithPhoto, ALBUM_AI_MAX, PLAN_VERSION, classify,
   analyze, search, album, recall, suggest,
   lexWords, narrowDb, MAX_DB, AI_DB, PICK_BATCH,
   embed, embedTexts, analysisEmbedText, EMBED_DIM,

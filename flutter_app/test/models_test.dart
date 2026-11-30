@@ -198,4 +198,28 @@ void main() {
       expect(open.toJson().containsKey('lockHash'), false);
     });
   });
+
+  test('분석 v3: 핵심 주제·피사체·부수 객체·시각 특징·스타일을 저장·복원하고 AI 로도 보냄 (예전 데이터는 빈 값)', () {
+    final p = PhotoItem(id: 1, date: '2026-01-01', place: '').withAnalysis({
+      'analysis_version': 3,
+      'caption': '나무 계단이 있는 거실',
+      'topics': ['인테리어', '공간 디자인'],
+      'subjects': ['계단'],
+      'objects': ['화분'],
+      'visual': ['원목', '베이지 톤'],
+      'style': ['미니멀'],
+    });
+    expect(p.topics, ['인테리어', '공간 디자인']);
+    final back = PhotoItem.fromJson(jsonDecode(jsonEncode(p.toJson())) as Map<String, dynamic>);
+    expect([back.topics, back.subjects, back.objects, back.visual, back.style], [
+      ['인테리어', '공간 디자인'], ['계단'], ['화분'], ['원목', '베이지 톤'], ['미니멀'],
+    ]);
+    final ai = SnapbackApi.aiDb([p], const {}).single;
+    expect(ai['topics'], ['인테리어', '공간 디자인']);
+    expect(ai['subj'], ['계단']);
+    expect(ai['vis'], ['원목', '베이지 톤']);
+    final old = PhotoItem.fromJson(Map<String, dynamic>.from(legacyV1));
+    expect(old.topics, isEmpty);
+    expect(old.toJson().containsKey('topics'), false);
+  });
 }

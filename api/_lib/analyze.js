@@ -6,7 +6,8 @@ import { capJson, scrubPII, piiValues, scrubData } from './pii.js';
 // ── 사진 분석 v2 ─────────────────────────────────────────────
 // 시각 · 의미 · 정보 추출 · 라이프로깅 4가지 관점. 기존 필드(caption·food·place·people·background·weather·time)도
 // 함께 채워 검색·앨범·관련된 추억이 그대로 동작한다. 특정 이미지·키워드를 하드코딩하지 않는다.
-const ANALYSIS_VERSION = 2;
+// v3: 검색용 분류 체계 — 핵심 주제(topics)·핵심 피사체(subjects)·부수 객체(objects)·시각 특징(visual)·스타일(style)을 나눠 저장
+const ANALYSIS_VERSION = 3;
 const ANALYZE =
   '이 이미지를 분석해 JSON만 출력하라.\n' +
   '[관점]\n' +
@@ -30,6 +31,14 @@ const ANALYZE =
   '- 비슷한 메뉴는 그릇·질감·모양·토핑으로 구분한다: 곱게 간 눈꽃 얼음 위에 팥·떡·과일·연유를 올렸으면 빙수, 긴 유리잔에 층층이 담았으면 파르페, 둥근 스쿱 모양이면 아이스크림·젤라또, ' +
   '국물에 면이면 국수·라면·우동처럼 면과 국물 색으로, 빵 위 크림·과일이면 케이크·타르트처럼 모양으로 고른다. 확신이 없으면 가장 가능성 높은 메뉴 이름 하나만 쓰고, 보이지 않는 메뉴는 지어내지 않는다.\n' +
   '- 음식이 주인공인 사진은 caption 과 search_keywords 에도 그 메뉴 이름을 넣는다.\n' +
+  '[검색용 분류 — 핵심과 부수를 나눈다]\n' +
+  '- topics: 이 이미지가 "무엇에 관한" 이미지인지 핵심 주제 1~3개. 프레임의 중심·사용자가 찍거나 저장한 이유가 되는 것으로 정하고, 여러 주제에 해당하면 모두 적는다(다중 분류). ' +
+  '"사진·이미지·일상·생활·기타"처럼 아무 이미지에나 붙는 넓은 말은 쓰지 않는다. 몸의 일부·사람이 보여도 초점이 옷·머리·화장·손톱·액세서리 같은 꾸밈이면 그 꾸밈의 분야(예: 패션, 헤어스타일, 메이크업)를, 공간이 중심이면 공간의 분야(예: 실내 공간, 공간 디자인)를, 글자 화면이면 내용의 분야를 적는다.\n' +
+  '- subjects: 핵심 피사체 1~3개(가장 중심에 있는 구체적인 대상의 이름).\n' +
+  '- objects: 배경·가장자리에 부수적으로 보이는 물건·대상(최대 6개). 핵심 주제와 상관없는 것은 topics 가 아니라 여기에 둔다.\n' +
+  '- visual: 시각적 특징(색·소재·패턴·질감·구도, 최대 6개, 예: 원목, 베이지 톤, 체크무늬, 광택).\n' +
+  '- style: 스타일·분위기(최대 4개, 예: 미니멀, 빈티지, 아늑한, 스트리트).\n' +
+  '- semantic_category 는 [상위 카테고리, 세부 카테고리] 로, topics 와 같은 기준(이미지의 핵심)으로 정한다.\n' +
   '- structured_data 의 키는 한국어로, 유형에 맞게 자유롭게 구성한다(예: 추천 제품 목록과 추천 이유, 시험명·등급·발급기관, 항목·수치·단위, 재료·조리 순서).\n' +
   '[출력 JSON]\n' +
   '{"image_type":"photo|screenshot|document|shopping_list|recipe|certificate|receipt|health_report|ticket|menu|chat|note|artwork|기타 영어 소문자 유형",' +
@@ -44,7 +53,8 @@ const ANALYZE =
   '"suggested_record_type":"moment|place|taste|shopping|document|info",' +
   '"caption":"이미지 내용 한 문장(항상 작성)",' +
   '"food":["보이는 음식·음료의 구체적인 메뉴 이름"],"place":"촬영 장소 유형 또는 빈 문자열","people":"사람이 보일 때만: 주인공: … / 배경: …",' +
-  '"background":"배경·부수적 객체와 핵심 피사체의 구체적 시각 특징","weather":"날씨","time":"낮/저녁/밤 중 하나 또는 빈 문자열"}';
+  '"background":"배경·부수적 객체와 핵심 피사체의 구체적 시각 특징","weather":"날씨","time":"낮/저녁/밤 중 하나 또는 빈 문자열",' +
+  '"topics":["핵심 주제 1~3"],"subjects":["핵심 피사체 1~3"],"objects":["부수적 객체"],"visual":["시각적 특징"],"style":["스타일·분위기"]}';
 
 // 글자가 많은 유형: 1차(512px·low) 뒤 고해상도로 한 번 더 분석할 대상
 const TEXT_DENSE = new Set(['screenshot', 'document', 'shopping_list', 'recipe', 'certificate', 'receipt', 'health_report', 'ticket', 'menu', 'chat', 'note']);
@@ -85,6 +95,11 @@ function normalizeAnalysis(r) {
     background: str(r.background, 200),
     weather: str(r.weather, 30),
     time: ['낮', '저녁', '밤', '아침', '오후', '새벽'].includes(str(r.time, 10)) ? str(r.time, 10) : '',
+    topics: arr(r.topics, 3, 30),
+    subjects: arr(r.subjects, 3, 30),
+    objects: arr(r.objects, 6, 30),
+    visual: arr(r.visual, 6, 30),
+    style: arr(r.style, 4, 30),
   };
 }
 
@@ -110,7 +125,8 @@ function flatText(v, out = []) {
   return out;
 }
 const analysisEmbedText = n => [
-  n.caption, n.main_topic, n.content_summary, n.place, ...(n.food || []), n.background, n.weather, n.time,
+  ...(n.topics || []), ...(n.subjects || []), n.caption, n.main_topic, n.content_summary, n.place, ...(n.food || []), n.background, n.weather, n.time,
+  ...(n.visual || []), ...(n.style || []),
   ...(n.search_keywords || []), ...(n.semantic_category || []), flatText(n.structured_data).join(', ').slice(0, 400),
 ].filter(x => typeof x === 'string' && x.trim()).join(' · ').slice(0, EMBED_MAX_CHARS);
 

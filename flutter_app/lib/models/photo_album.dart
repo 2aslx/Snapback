@@ -103,12 +103,22 @@ class AlbumSuggestion {
     required this.emoji,
     required this.photoIds,
     this.category,
+    this.reviewIds = const [],
+    this.categorySure = true,
   });
 
   final String title;
   final String emoji;
+
+  /// 미리보기에 보여 줄 전체 사진 (조건에 맞는 사진 → 검토 후보 순)
   final List<int> photoIds;
 
   /// AI 가 추천한 카테고리 (미리보기에서 바꿀 수 있음)
   final String? category;
+
+  /// 관련성이 불확실한 '이 사진들도 포함할까요?' 후보 — [photoIds] 에 들어 있지만 기본 선택하지 않는다
+  final List<int> reviewIds;
+
+  /// 카테고리 추천이 확실한지 (앨범 목적이 둘 이상으로 읽히면 false → 미리보기에서 바꿔 보라고 안내)
+  final bool categorySure;
 }
